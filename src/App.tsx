@@ -233,7 +233,7 @@ export default function App() {
     setToken(newToken);
     setUser(newUser);
     navigate('/admin');
-    showToast(`Xin chào, ${newUser.displayName}`);
+    showToast('Đã đăng nhập.');
   };
 
   const handleLogout = async () => {
@@ -487,17 +487,13 @@ export default function App() {
           })}
         </nav>
 
-        <div className="border-t border-slate-100 p-4 space-y-3">
-          <div className="px-1">
-            <p className="text-sm font-medium text-slate-900 truncate">{user.displayName}</p>
-            <p className="text-xs text-slate-500 truncate">{user.email}</p>
-          </div>
+        <div className="border-t border-slate-100 p-4">
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             <span>Đăng xuất</span>
           </button>
         </div>

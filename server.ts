@@ -55,26 +55,22 @@ function clearFailedLogins(ip: string): void {
 }
 
 // Validation schemas
-const emailSchema = z.string().trim().email('Email không hợp lệ.').max(191);
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 const timeRegex = /^\d{2}:\d{2}$/;
 const hexColorRegex = /^#[0-9A-Fa-f]{6}$/;
 
 const setupSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(8, 'Mật khẩu cần tối thiểu 8 ký tự.').max(128),
-  displayName: z.string().trim().min(2).max(80).optional(),
+  password: z.string().min(6, 'Mật khẩu cần tối thiểu 6 ký tự.').max(128),
 });
 
 const loginSchema = z.object({
-  email: emailSchema,
   password: z.string().min(1, 'Vui lòng nhập mật khẩu.').max(128),
   rememberMe: z.boolean().optional(),
 });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(8, 'Mật khẩu mới cần tối thiểu 8 ký tự.').max(128),
+  newPassword: z.string().min(6, 'Mật khẩu mới cần tối thiểu 6 ký tự.').max(128),
 });
 
 const categorySchema = z.object({
@@ -176,18 +172,18 @@ app.post(
     }
     const passwordHash = hashPassword(parsed.data.password);
     const created = await getStorage().createAdminUserOnce(
-      parsed.data.email,
+      'admin@sotayso.local',
       passwordHash,
-      parsed.data.displayName || 'Quản trị viên'
+      'Quản lý'
     );
     if (!created) {
-      res.status(409).json({ error: 'Tài khoản quản trị đã tồn tại.' });
+      res.status(409).json({ error: 'Mật khẩu đã được tạo trước đó. Vui lòng đăng nhập.' });
       return;
     }
     const safeUser: SafeAdminUser = {
       id: created.id,
       email: created.email,
-      displayName: created.displayName,
+      displayName: 'Quản lý',
       authSource: 'store',
     };
     const token = createSessionToken(safeUser, true);
@@ -200,30 +196,28 @@ app.post(
   asyncHandler(async (req, res) => {
     const ip = req.ip || 'unknown';
     if (!checkRateLimit(ip)) {
-      res.status(429).json({ error: 'Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng đợi 15 phút.' });
+      res.status(429).json({ error: 'Bạn đã nhập sai quá nhiều lần. Vui lòng đợi 15 phút.' });
       return;
     }
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Thông tin đăng nhập không hợp lệ.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Vui lòng nhập mật khẩu.' });
       return;
     }
-    const email = parsed.data.email.toLowerCase();
     const envAdmin = getEnvAdminCredentials();
 
     if (envAdmin) {
-      const emailOk = verifyPlaintextConstantTime(email, envAdmin.email);
       const passOk = verifyPlaintextConstantTime(parsed.data.password, envAdmin.password);
-      if (!emailOk || !passOk) {
+      if (!passOk) {
         recordFailedLogin(ip);
-        res.status(401).json({ error: 'Email hoặc mật khẩu quản trị không đúng.' });
+        res.status(401).json({ error: 'Mật khẩu chưa đúng.' });
         return;
       }
       clearFailedLogins(ip);
       const safeUser: SafeAdminUser = {
         id: 'env_admin',
         email: envAdmin.email,
-        displayName: 'Quản trị viên',
+        displayName: 'Quản lý',
         authSource: 'env',
       };
       const token = createSessionToken(safeUser, Boolean(parsed.data.rememberMe));
@@ -233,21 +227,20 @@ app.post(
 
     const storeUser = await getStorage().getAdminUser();
     if (!storeUser) {
-      res.status(400).json({ error: 'Hệ thống chưa tạo tài khoản quản trị. Vui lòng thiết lập lần đầu.' });
+      res.status(400).json({ error: 'Chưa tạo mật khẩu. Vui lòng đặt mật khẩu lần đầu.' });
       return;
     }
-    const emailOk = verifyPlaintextConstantTime(email, storeUser.email.toLowerCase());
     const passOk = verifyPassword(parsed.data.password, storeUser.passwordHash);
-    if (!emailOk || !passOk) {
+    if (!passOk) {
       recordFailedLogin(ip);
-      res.status(401).json({ error: 'Email hoặc mật khẩu quản trị không đúng.' });
+      res.status(401).json({ error: 'Mật khẩu chưa đúng.' });
       return;
     }
     clearFailedLogins(ip);
     const safeUser: SafeAdminUser = {
       id: storeUser.id,
       email: storeUser.email,
-      displayName: storeUser.displayName,
+      displayName: 'Quản lý',
       authSource: 'store',
     };
     const token = createSessionToken(safeUser, Boolean(parsed.data.rememberMe));

@@ -52,8 +52,8 @@ export function SettingsView({
     e.preventDefault();
     setPwMsg('');
     setPwError('');
-    if (newPassword.length < 8) {
-      setPwError('Mật khẩu mới cần ít nhất 8 ký tự.');
+    if (newPassword.length < 6) {
+      setPwError('Mật khẩu mới cần ít nhất 6 ký tự.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -195,7 +195,6 @@ export function SettingsView({
         <h2 className="font-display text-base font-semibold text-slate-900">
           Đổi mật khẩu đăng nhập
         </h2>
-        <p className="mt-0.5 text-xs sm:text-sm text-slate-500">{user.email}</p>
 
         {user.authSource === 'env' ? (
           <p className="mt-4 text-sm text-slate-600 leading-relaxed">
@@ -228,13 +227,13 @@ export function SettingsView({
             </div>
             <div>
               <label htmlFor="pw-new" className="block text-sm font-medium text-slate-700">
-                Mật khẩu mới (ít nhất 8 ký tự)
+                Mật khẩu mới (ít nhất 6 ký tự)
               </label>
               <input
                 id="pw-new"
                 type="password"
                 required
-                minLength={8}
+                minLength={6}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
@@ -248,7 +247,7 @@ export function SettingsView({
                 id="pw-confirm"
                 type="password"
                 required
-                minLength={8}
+                minLength={6}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"

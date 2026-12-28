@@ -13,8 +13,6 @@ const HERO_IMAGE = '/src/assets/images/hero_workspace_desk_1798378821024.jpg';
 export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [initialized, setInitialized] = useState(true);
-  const [email, setEmail] = useState('');
-  const [displayName, setDisplayName] = useState('Người quản lý sổ');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -45,8 +43,8 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
     setError('');
 
     if (!initialized) {
-      if (password.length < 8) {
-        setError('Mật khẩu cần ít nhất 8 ký tự cho an toàn.');
+      if (password.length < 6) {
+        setError('Mật khẩu cần tối thiểu 6 ký tự.');
         return;
       }
       if (password !== confirmPassword) {
@@ -58,9 +56,7 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
     setSubmitting(true);
     try {
       const endpoint = initialized ? '/api/auth/login' : '/api/auth/setup';
-      const body = initialized
-        ? { email: email.trim(), password, rememberMe }
-        : { email: email.trim(), password, displayName: displayName.trim() || 'Người quản lý sổ' };
+      const body = initialized ? { password, rememberMe } : { password };
 
       const res = await apiRequest<{ token: string; user: SafeAdminUser }>(endpoint, {
         method: 'POST',
@@ -68,7 +64,7 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
       });
       onSuccess(res.token, res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Chưa đăng nhập được, vui lòng kiểm tra lại.');
+      setError(err instanceof Error ? err.message : 'Mật khẩu chưa đúng.');
     } finally {
       setSubmitting(false);
     }
@@ -84,7 +80,7 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
           <PWAInstallButton compact />
         </div>
 
-        <div className="my-10 mx-auto w-full max-w-md">
+        <div className="my-10 mx-auto w-full max-w-sm">
           <div className="flex items-center gap-3 text-slate-900">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white shrink-0">
               {initialized ? <Lock className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
@@ -95,16 +91,16 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
                 {loadingStatus
                   ? 'Đang mở...'
                   : initialized
-                    ? 'Đăng nhập sổ quản lý'
-                    : 'Tạo mật khẩu lần đầu'}
+                    ? 'Nhập mật khẩu'
+                    : 'Đặt mật khẩu lần đầu'}
               </h1>
             </div>
           </div>
 
           <p className="mt-4 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
             {initialized
-              ? 'Nhập email và mật khẩu để xem sổ thu chi, công việc và lịch nhắc hẹn của chùa.'
-              : 'Lần đầu sử dụng, vui lòng đặt email và mật khẩu riêng để giữ an toàn cho sổ thu chi nhà chùa.'}
+              ? 'Nhập mật khẩu để mở sổ thu chi và công việc nhà chùa.'
+              : 'Đặt một mật khẩu riêng cho người quản lý sổ. Lần sau chỉ cần nhập lại mật khẩu này để vào.'}
           </p>
 
           {error && (
@@ -120,58 +116,25 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
             <div className="mt-8 space-y-4">
               <div className="h-12 rounded-lg bg-slate-200/70 animate-pulse" />
               <div className="h-12 rounded-lg bg-slate-200/70 animate-pulse" />
-              <div className="h-12 rounded-lg bg-slate-200/70 animate-pulse" />
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-7 space-y-4">
-              {!initialized && (
-                <div>
-                  <label htmlFor="admin-name" className="block text-sm font-medium text-slate-700">
-                    Tên gọi hiển thị
-                  </label>
-                  <input
-                    id="admin-name"
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ví dụ: Thầy Minh, Cô Lan..."
-                    className="mt-1.5 w-full min-h-[48px] rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="admin-email" className="block text-sm font-medium text-slate-700">
-                  Email đăng nhập
-                </label>
-                <input
-                  id="admin-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ten@email.com"
-                  className="mt-1.5 w-full min-h-[48px] rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                />
-              </div>
-
               <div>
                 <label htmlFor="admin-password" className="block text-sm font-medium text-slate-700">
-                  {initialized ? 'Mật khẩu' : 'Đặt mật khẩu (ít nhất 8 ký tự)'}
+                  {initialized ? 'Mật khẩu' : 'Mật khẩu mới (ít nhất 6 ký tự)'}
                 </label>
                 <div className="relative mt-1.5">
                   <input
                     id="admin-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={initialized ? 'current-password' : 'new-password'}
+                    autoFocus
                     required
-                    minLength={initialized ? 1 : 8}
+                    minLength={initialized ? 1 : 6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Nhập mật khẩu"
-                    className="w-full min-h-[48px] rounded-lg border border-slate-300 bg-white pl-3.5 pr-12 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    className="w-full min-h-[50px] rounded-lg border border-slate-300 bg-white pl-3.5 pr-12 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                   <button
                     type="button"
@@ -194,11 +157,11 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     required
-                    minLength={8}
+                    minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Nhập lại giống ở trên"
-                    className="mt-1.5 w-full min-h-[48px] rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    className="mt-1.5 w-full min-h-[50px] rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
               )}
