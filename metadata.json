@@ -1,0 +1,6 @@
+{
+  "name": "Sổ Tay Số",
+  "description": "Hệ thống quản lý thu chi cá nhân và công việc có thông báo nhắc hẹn trên điện thoại và PC, hỗ trợ kết nối trực tiếp MySQL / MariaDB trên CloudPanel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

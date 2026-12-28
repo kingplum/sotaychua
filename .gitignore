@@ -1,0 +1,24 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Dependencies
+node_modules
+
+# Builds
+dist
+dist-ssr
+*.local
+
+# Environment & Temporary Data
+.env
+.env.local
+.env.*.local
+data/store.json
+data/*.tmp
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
