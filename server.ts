@@ -598,7 +598,22 @@ app.get('/api/deploy/schema.sql', requireAuth, (_req, res) => {
 
 // Sanitized API error handler (never leaks SQL internals or stack traces)
 app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('API error:', err);
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+  console.error('API error:', code || err);
+
+  if (code === 'ER_ACCESS_DENIED_ERROR') {
+    res.status(500).json({ error: 'Sai tài khoản hoặc mật khẩu cơ sở dữ liệu (kiểm tra DB_USER và DB_PASSWORD trong .env).' });
+    return;
+  }
+  if (code === 'ER_BAD_DB_ERROR') {
+    res.status(500).json({ error: 'Không tìm thấy cơ sở dữ liệu (kiểm tra DB_NAME trong .env).' });
+    return;
+  }
+  if (code === 'ECONNREFUSED' || code === 'ETIMEDOUT' || code === 'ENOTFOUND') {
+    res.status(500).json({ error: 'Không kết nối được MySQL/MariaDB (kiểm tra DB_HOST, DB_PORT và dịch vụ database).' });
+    return;
+  }
+
   res.status(500).json({ error: 'Hệ thống đang bận hoặc gặp sự cố kết nối. Vui lòng thử lại sau.' });
 });
 

@@ -539,15 +539,18 @@ class MysqlStorageAdapter implements StorageAdapter {
   private schemaPromise: Promise<void> | null = null;
 
   constructor() {
+    const rawHost = (process.env.DB_HOST || '').trim();
+    const host = rawHost.toLowerCase() === 'localhost' ? '127.0.0.1' : rawHost;
     this.pool = mysql.createPool({
-      host: process.env.DB_HOST,
+      host,
       port: Number(process.env.DB_PORT || 3306),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
+      user: (process.env.DB_USER || '').trim(),
+      password: process.env.DB_PASSWORD ?? '',
+      database: (process.env.DB_NAME || '').trim(),
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
+      connectTimeout: 8000,
       charset: 'utf8mb4',
       dateStrings: true,
     });
@@ -564,17 +567,17 @@ class MysqlStorageAdapter implements StorageAdapter {
   }
 
   private async initSchema(): Promise<void> {
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS admin_users (
         id VARCHAR(64) NOT NULL PRIMARY KEY,
         email VARCHAR(191) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
-        display_name VARCHAR(120) NOT NULL DEFAULT 'Quản trị viên',
+        display_name VARCHAR(120) NOT NULL DEFAULT 'Quản lý',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS categories (
         id VARCHAR(64) NOT NULL PRIMARY KEY,
         name VARCHAR(100) NOT NULL,
@@ -585,7 +588,7 @@ class MysqlStorageAdapter implements StorageAdapter {
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS transactions (
         id VARCHAR(64) NOT NULL PRIMARY KEY,
         type ENUM('income', 'expense') NOT NULL,
@@ -595,14 +598,14 @@ class MysqlStorageAdapter implements StorageAdapter {
         title VARCHAR(180) NOT NULL,
         note TEXT,
         tx_date DATE NOT NULL,
-        payment_method VARCHAR(60) NOT NULL DEFAULT 'Chuyển khoản',
+        payment_method VARCHAR(60) NOT NULL DEFAULT '',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_transactions_date (tx_date),
         INDEX idx_transactions_type (type)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS tasks (
         id VARCHAR(64) NOT NULL PRIMARY KEY,
         title VARCHAR(200) NOT NULL,
@@ -620,17 +623,17 @@ class MysqlStorageAdapter implements StorageAdapter {
         INDEX idx_tasks_due (due_date, due_time)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS notification_settings (
         id TINYINT NOT NULL PRIMARY KEY,
         daily_enabled TINYINT(1) NOT NULL DEFAULT 1,
-        daily_time VARCHAR(10) NOT NULL DEFAULT '20:30',
+        daily_time VARCHAR(10) NOT NULL DEFAULT '20:00',
         expense_reminder_enabled TINYINT(1) NOT NULL DEFAULT 1,
         task_reminder_minutes INT NOT NULL DEFAULT 30,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-    await this.pool.execute(`
+    await this.pool.query(`
       CREATE TABLE IF NOT EXISTS notification_logs (
         id VARCHAR(64) NOT NULL PRIMARY KEY,
         title VARCHAR(200) NOT NULL,
@@ -651,7 +654,7 @@ class MysqlStorageAdapter implements StorageAdapter {
     }
     await this.pool.execute(
       `INSERT IGNORE INTO notification_settings (id, daily_enabled, daily_time, expense_reminder_enabled, task_reminder_minutes)
-       VALUES (1, 1, '20:30', 1, 30)`
+       VALUES (1, 1, '20:00', 1, 30)`
     );
   }
 

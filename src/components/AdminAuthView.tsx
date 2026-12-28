@@ -28,9 +28,10 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
         setInitialized(res.initialized);
         setLoadingStatus(false);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!active) return;
-        setError('Chưa kết nối được tới máy chủ. Vui lòng thử lại sau ít phút.');
+        const msg = err instanceof Error && err.message ? err.message : '';
+        setError(msg || 'Chưa kết nối được tới máy chủ. Vui lòng thử lại sau ít phút.');
         setLoadingStatus(false);
       });
     return () => {
