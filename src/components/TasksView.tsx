@@ -4,6 +4,7 @@ import {
   formatDisplayDate,
   getTodayStr,
   PRIORITY_LABELS,
+  REMIND_OPTIONS,
   STATUS_LABELS,
 } from '../lib/format.ts';
 import type { TaskItem, TaskPriority, TaskStatus } from '../types.ts';
@@ -34,14 +35,6 @@ interface TasksViewProps {
   externalCreateOpen?: boolean;
   onClearExternalCreate?: () => void;
 }
-
-const REMIND_OPTIONS = [
-  { value: 0, label: 'Đúng giờ hạn' },
-  { value: 15, label: 'Trước 15 phút' },
-  { value: 30, label: 'Trước 30 phút' },
-  { value: 60, label: 'Trước 1 giờ' },
-  { value: 120, label: 'Trước 2 giờ' },
-];
 
 export function TasksView({
   items,

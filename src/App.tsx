@@ -22,8 +22,10 @@ import type {
   AppRoute,
   Category,
   DashboardSummary,
+  FinancialReport,
   NotificationLog,
   NotificationSettings,
+  ReportPeriod,
   SafeAdminUser,
   TaskItem,
   TaskPriority,
@@ -76,6 +78,7 @@ export default function App() {
   const [notifLogs, setNotifLogs] = useState<NotificationLog[]>([]);
 
   const [loading, setLoading] = useState(false);
+  const [reportRefreshKey, setReportRefreshKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [externalTxModal, setExternalTxModal] = useState<{ open: boolean; type?: TransactionType; tx?: Transaction | null } | null>(null);
   const [externalTaskCreate, setExternalTaskCreate] = useState(false);
@@ -265,6 +268,7 @@ export default function App() {
     }
     const txRes = await apiRequest<{ items: Transaction[] }>(`/api/transactions?month=${encodeURIComponent(month)}`, { token });
     setTransactions(txRes.items);
+    setReportRefreshKey((k) => k + 1);
     await refreshSummary(token, month);
   };
 
@@ -272,9 +276,53 @@ export default function App() {
     if (!token) return;
     await apiRequest(`/api/transactions/${id}`, { method: 'DELETE', token });
     setTransactions((prev) => prev.filter((t) => t.id !== id));
+    setReportRefreshKey((k) => k + 1);
     await refreshSummary(token, month);
     showToast('Đã xóa khoản thu chi.');
   };
+
+  const handleFetchReport = useCallback(
+    async (params: { period: ReportPeriod; year: number; month: number; quarter: number }) => {
+      if (!token) throw new Error('Vui lòng đăng nhập lại.');
+      const qs = new URLSearchParams({
+        period: params.period,
+        year: String(params.year),
+        month: String(params.month),
+        quarter: String(params.quarter),
+      });
+      try {
+        return await apiRequest<FinancialReport>(`/api/reports?${qs.toString()}`, { token });
+      } catch (err) {
+        handleAuthError(err);
+        throw err;
+      }
+    },
+    [token, handleAuthError]
+  );
+
+  const handleExportReport = useCallback(
+    (params: { period: ReportPeriod; year: number; month: number; quarter: number }) => {
+      if (!token) return;
+      const qs = new URLSearchParams({
+        period: params.period,
+        year: String(params.year),
+        month: String(params.month),
+        quarter: String(params.quarter),
+      });
+      const slug =
+        params.period === 'year'
+          ? `nam-${params.year}`
+          : params.period === 'quarter'
+            ? `quy-${params.quarter}-${params.year}`
+            : `thang-${String(params.month).padStart(2, '0')}-${params.year}`;
+      void downloadAuthenticatedFile(
+        `/api/reports/export?${qs.toString()}`,
+        token,
+        `tong-ket-thu-chi-${slug}.csv`
+      ).catch(() => showToast('Không thể xuất báo cáo CSV.'));
+    },
+    [token, showToast]
+  );
 
   const handleSaveTask = async (payload: {
     id?: string;
@@ -532,6 +580,9 @@ export default function App() {
               onChangeMonth={setMonth}
               summary={summary}
               loading={loading}
+              reportRefreshKey={reportRefreshKey}
+              onFetchReport={handleFetchReport}
+              onExportReport={handleExportReport}
               onQuickAddTransaction={(type) => {
                 setExternalTxModal({ open: true, type });
                 selectWorkspaceTab('/thu-chi');
@@ -542,10 +593,6 @@ export default function App() {
               }}
               onToggleTaskDone={(task) => void handleToggleTaskDone(task)}
               onNavigate={(dest) => selectWorkspaceTab(dest)}
-              onEditTransaction={(tx) => {
-                setExternalTxModal({ open: true, tx });
-                selectWorkspaceTab('/thu-chi');
-              }}
             />
           )}
 

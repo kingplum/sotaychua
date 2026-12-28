@@ -71,3 +71,16 @@ export const STATUS_LABELS = {
   in_progress: 'Đang làm',
   done: 'Hoàn thành',
 } as const;
+
+export const REMIND_OPTIONS = [
+  { value: 0, label: 'Đúng giờ' },
+  { value: 15, label: 'Trước 15 phút' },
+  { value: 30, label: 'Trước 30 phút' },
+  { value: 60, label: 'Trước 1 giờ' },
+  { value: 120, label: 'Trước 2 giờ' },
+  { value: 360, label: 'Trước 6 giờ' },
+  { value: 1440, label: 'Trước 1 ngày' },
+  { value: 2880, label: 'Trước 2 ngày' },
+  { value: 4320, label: 'Trước 3 ngày' },
+  { value: 10080, label: 'Trước 1 tuần' },
+] as const;

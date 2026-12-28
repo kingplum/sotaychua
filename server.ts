@@ -12,8 +12,8 @@ import {
   verifyPlaintextConstantTime,
   type AuthenticatedRequest,
 } from './server/auth.ts';
-import { getStorage } from './server/db.ts';
-import type { SafeAdminUser, TaskPriority, TaskStatus, TransactionType } from './server/types.ts';
+import { getReportDateRange, getStorage, type ReportQuery } from './server/db.ts';
+import type { ReportPeriod, SafeAdminUser, TaskPriority, TaskStatus, TransactionType } from './server/types.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -98,7 +98,7 @@ const taskCreateSchema = z.object({
   status: z.enum(['todo', 'in_progress', 'done']).default('todo'),
   dueDate: z.string().regex(dateRegex).nullable().optional().default(null),
   dueTime: z.string().regex(timeRegex).nullable().optional().default(null),
-  remindMinutes: z.number().int().min(0).max(1440).optional().default(30),
+  remindMinutes: z.number().int().min(0).max(10080).optional().default(30),
   categoryLabel: z.string().trim().max(80).optional().default('Công việc'),
 });
 
@@ -110,7 +110,7 @@ const notificationSettingsSchema = z.object({
   dailyEnabled: z.boolean().optional(),
   dailyTime: z.string().regex(timeRegex).optional(),
   expenseReminderEnabled: z.boolean().optional(),
-  taskReminderMinutes: z.number().int().min(0).max(1440).optional(),
+  taskReminderMinutes: z.number().int().min(0).max(10080).optional(),
 });
 
 const notificationLogSchema = z.object({
@@ -290,6 +290,81 @@ app.get(
     const month = typeof req.query.month === 'string' ? req.query.month : '';
     const summary = await getStorage().getDashboardSummary(month);
     res.json(summary);
+  })
+);
+
+function parseReportQuery(rawQuery: Request['query']): ReportQuery {
+  const now = new Date();
+  const periodParam = typeof rawQuery.period === 'string' ? rawQuery.period : 'month';
+  const period: ReportPeriod =
+    periodParam === 'quarter' || periodParam === 'year' ? periodParam : 'month';
+  const parsedYear = Number(rawQuery.year);
+  const year = Number.isFinite(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+    ? Math.floor(parsedYear)
+    : now.getFullYear();
+  const parsedMonth = Number(rawQuery.month);
+  const month = Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+    ? Math.floor(parsedMonth)
+    : now.getMonth() + 1;
+  const parsedQuarter = Number(rawQuery.quarter);
+  const quarter = Number.isFinite(parsedQuarter) && parsedQuarter >= 1 && parsedQuarter <= 4
+    ? Math.floor(parsedQuarter)
+    : Math.ceil(month / 3);
+  return { period, year, month, quarter };
+}
+
+app.get(
+  '/api/reports',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const query = parseReportQuery(req.query);
+    const report = await getStorage().getFinancialReport(query);
+    res.json(report);
+  })
+);
+
+app.get(
+  '/api/reports/export',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const query = parseReportQuery(req.query);
+    const { dateFrom, dateTo } = getReportDateRange(query);
+    const [report, items] = await Promise.all([
+      getStorage().getFinancialReport(query),
+      getStorage().listTransactions({ dateFrom, dateTo }),
+    ]);
+
+    const header = ['Ngày', 'Loại', 'Nội dung', 'Danh mục', 'Số tiền (VNĐ)', 'Ghi chú'];
+    const rows = items.map((tx) =>
+      [
+        tx.txDate,
+        tx.type === 'income' ? 'Thu' : 'Chi',
+        tx.title,
+        tx.categoryName,
+        tx.type === 'income' ? tx.amount : -tx.amount,
+        tx.note,
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+    const summaryRows = [
+      '',
+      [escapeCsvCell(`TỔNG KẾT ${report.label.toUpperCase()}`)].join(','),
+      ['Tổng thu', report.totalIncome].map(escapeCsvCell).join(','),
+      ['Tổng chi', report.totalExpense].map(escapeCsvCell).join(','),
+      ['Còn lại', report.netBalance].map(escapeCsvCell).join(','),
+    ];
+
+    const slug =
+      query.period === 'year'
+        ? `nam-${query.year}`
+        : query.period === 'quarter'
+          ? `quy-${query.quarter}-${query.year}`
+          : `thang-${String(query.month).padStart(2, '0')}-${query.year}`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tong-ket-thu-chi-${slug}.csv"`);
+    res.send('\uFEFF' + [header.map(escapeCsvCell).join(','), ...rows, ...summaryRows].join('\n'));
   })
 );
 

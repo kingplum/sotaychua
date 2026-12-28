@@ -8,10 +8,13 @@ import type {
   Category,
   CategoryBreakdown,
   DashboardSummary,
+  FinancialReport,
   JsonStoreData,
   MonthlyPoint,
   NotificationLog,
   NotificationSettings,
+  ReportPeriod,
+  ReportSeriesPoint,
   TaskItem,
   TaskPriority,
   TaskStatus,
@@ -19,10 +22,19 @@ import type {
   TransactionType,
 } from './types.ts';
 
+export interface ReportQuery {
+  period: ReportPeriod;
+  year: number;
+  month: number; // 1-12
+  quarter: number; // 1-4
+}
+
 export interface TransactionFilters {
   type?: TransactionType;
   categoryId?: string;
   month?: string; // YYYY-MM
+  dateFrom?: string; // YYYY-MM-DD
+  dateTo?: string; // YYYY-MM-DD
   search?: string;
 }
 
@@ -58,6 +70,7 @@ export interface StorageAdapter {
   markNotificationRead(id: string): Promise<boolean>;
   markAllNotificationsRead(): Promise<void>;
   getDashboardSummary(month: string): Promise<DashboardSummary>;
+  getFinancialReport(query: ReportQuery): Promise<FinancialReport>;
 }
 
 function getTodayStr(): string {
@@ -94,7 +107,7 @@ function buildDashboardSummary(
 
   let totalIncome = 0;
   let totalExpense = 0;
-  const expenseMap = new Map<string, { categoryId: string; categoryName: string; color: string; amount: number }>();
+  const expenseMap = new Map<string, { categoryId: string; categoryName: string; color: string; amount: number; count: number }>();
   const categoryColorMap = new Map<string, string>();
   for (const cat of categories) {
     categoryColorMap.set(cat.id, cat.color);
@@ -108,12 +121,14 @@ function buildDashboardSummary(
       const existing = expenseMap.get(tx.categoryId);
       if (existing) {
         existing.amount += tx.amount;
+        existing.count += 1;
       } else {
         expenseMap.set(tx.categoryId, {
           categoryId: tx.categoryId,
           categoryName: tx.categoryName,
           color: categoryColorMap.get(tx.categoryId) || '#475569',
           amount: tx.amount,
+          count: 1,
         });
       }
     }
@@ -181,6 +196,254 @@ function buildDashboardSummary(
   };
 }
 
+export function getReportDateRange(query: ReportQuery): {
+  dateFrom: string;
+  dateTo: string;
+  prevFrom: string;
+  prevTo: string;
+  label: string;
+  prevLabel: string;
+} {
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const daysInMonth = (y: number, m: number) => new Date(y, m, 0).getDate();
+
+  if (query.period === 'year') {
+    const y = query.year;
+    return {
+      dateFrom: `${y}-01-01`,
+      dateTo: `${y}-12-31`,
+      prevFrom: `${y - 1}-01-01`,
+      prevTo: `${y - 1}-12-31`,
+      label: `Năm ${y}`,
+      prevLabel: `năm ${y - 1}`,
+    };
+  }
+
+  if (query.period === 'quarter') {
+    const y = query.year;
+    const q = Math.min(4, Math.max(1, query.quarter));
+    const startM = (q - 1) * 3 + 1;
+    const endM = startM + 2;
+    const prevQ = q === 1 ? 4 : q - 1;
+    const prevY = q === 1 ? y - 1 : y;
+    const prevStartM = (prevQ - 1) * 3 + 1;
+    const prevEndM = prevStartM + 2;
+    return {
+      dateFrom: `${y}-${pad2(startM)}-01`,
+      dateTo: `${y}-${pad2(endM)}-${pad2(daysInMonth(y, endM))}`,
+      prevFrom: `${prevY}-${pad2(prevStartM)}-01`,
+      prevTo: `${prevY}-${pad2(prevEndM)}-${pad2(daysInMonth(prevY, prevEndM))}`,
+      label: `Quý ${q}, ${y}`,
+      prevLabel: `quý ${prevQ}/${prevY}`,
+    };
+  }
+
+  const y = query.year;
+  const m = Math.min(12, Math.max(1, query.month));
+  const prevM = m === 1 ? 12 : m - 1;
+  const prevY = m === 1 ? y - 1 : y;
+  return {
+    dateFrom: `${y}-${pad2(m)}-01`,
+    dateTo: `${y}-${pad2(m)}-${pad2(daysInMonth(y, m))}`,
+    prevFrom: `${prevY}-${pad2(prevM)}-01`,
+    prevTo: `${prevY}-${pad2(prevM)}-${pad2(daysInMonth(prevY, prevM))}`,
+    label: `Tháng ${m}, ${y}`,
+    prevLabel: `tháng ${prevM}/${prevY}`,
+  };
+}
+
+function buildCategoryBreakdown(
+  txs: Transaction[],
+  type: TransactionType,
+  categoryColorMap: Map<string, string>
+): { items: CategoryBreakdown[]; total: number; count: number } {
+  let total = 0;
+  let count = 0;
+  const map = new Map<string, { categoryId: string; categoryName: string; color: string; amount: number; count: number }>();
+  const fallbackColor = type === 'income' ? '#059669' : '#BE123C';
+
+  for (const tx of txs) {
+    if (tx.type !== type) continue;
+    total += tx.amount;
+    count += 1;
+    const existing = map.get(tx.categoryId);
+    if (existing) {
+      existing.amount += tx.amount;
+      existing.count += 1;
+    } else {
+      map.set(tx.categoryId, {
+        categoryId: tx.categoryId,
+        categoryName: tx.categoryName,
+        color: categoryColorMap.get(tx.categoryId) || fallbackColor,
+        amount: tx.amount,
+        count: 1,
+      });
+    }
+  }
+
+  const items: CategoryBreakdown[] = Array.from(map.values())
+    .sort((a, b) => b.amount - a.amount)
+    .map((entry) => ({
+      ...entry,
+      percent: total > 0 ? Math.round((entry.amount / total) * 100) : 0,
+    }));
+
+  return { items, total, count };
+}
+
+function buildFinancialReport(
+  query: ReportQuery,
+  allTransactions: Transaction[],
+  categories: Category[]
+): FinancialReport {
+  const safeYear = Math.min(2100, Math.max(2000, Math.floor(query.year) || new Date().getFullYear()));
+  const safeMonth = Math.min(12, Math.max(1, Math.floor(query.month) || new Date().getMonth() + 1));
+  const safeQuarter = Math.min(4, Math.max(1, Math.floor(query.quarter) || Math.ceil(safeMonth / 3)));
+  const normalizedQuery: ReportQuery = {
+    period: query.period,
+    year: safeYear,
+    month: safeMonth,
+    quarter: safeQuarter,
+  };
+
+  const { dateFrom, dateTo, prevFrom, prevTo, label, prevLabel } = getReportDateRange(normalizedQuery);
+  const categoryColorMap = new Map<string, string>();
+  for (const cat of categories) {
+    categoryColorMap.set(cat.id, cat.color);
+  }
+
+  const periodTx = allTransactions.filter((tx) => tx.txDate >= dateFrom && tx.txDate <= dateTo);
+  const prevTx = allTransactions.filter((tx) => tx.txDate >= prevFrom && tx.txDate <= prevTo);
+
+  const incomeData = buildCategoryBreakdown(periodTx, 'income', categoryColorMap);
+  const expenseData = buildCategoryBreakdown(periodTx, 'expense', categoryColorMap);
+
+  let prevIncome = 0;
+  let prevExpense = 0;
+  for (const tx of prevTx) {
+    if (tx.type === 'income') prevIncome += tx.amount;
+    else prevExpense += tx.amount;
+  }
+
+  const series: ReportSeriesPoint[] = [];
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
+  if (normalizedQuery.period === 'year') {
+    for (let m = 1; m <= 12; m += 1) {
+      const prefix = `${safeYear}-${pad2(m)}`;
+      let inc = 0;
+      let exp = 0;
+      let cnt = 0;
+      for (const tx of periodTx) {
+        if (tx.txDate.startsWith(prefix)) {
+          cnt += 1;
+          if (tx.type === 'income') inc += tx.amount;
+          else exp += tx.amount;
+        }
+      }
+      series.push({
+        key: prefix,
+        label: `T${m}`,
+        fullLabel: `Tháng ${m}/${safeYear}`,
+        income: inc,
+        expense: exp,
+        balance: inc - exp,
+        count: cnt,
+      });
+    }
+  } else if (normalizedQuery.period === 'quarter') {
+    const startM = (safeQuarter - 1) * 3 + 1;
+    for (let m = startM; m < startM + 3; m += 1) {
+      const prefix = `${safeYear}-${pad2(m)}`;
+      let inc = 0;
+      let exp = 0;
+      let cnt = 0;
+      for (const tx of periodTx) {
+        if (tx.txDate.startsWith(prefix)) {
+          cnt += 1;
+          if (tx.type === 'income') inc += tx.amount;
+          else exp += tx.amount;
+        }
+      }
+      series.push({
+        key: prefix,
+        label: `Tháng ${m}`,
+        fullLabel: `Tháng ${m}/${safeYear}`,
+        income: inc,
+        expense: exp,
+        balance: inc - exp,
+        count: cnt,
+      });
+    }
+  } else {
+    const lastDay = new Date(safeYear, safeMonth, 0).getDate();
+    const weekDefs = [
+      { idx: 1, start: 1, end: 7 },
+      { idx: 2, start: 8, end: 14 },
+      { idx: 3, start: 15, end: 21 },
+      { idx: 4, start: 22, end: 28 },
+    ];
+    if (lastDay > 28) {
+      weekDefs.push({ idx: 5, start: 29, end: lastDay });
+    }
+    for (const w of weekDefs) {
+      let inc = 0;
+      let exp = 0;
+      let cnt = 0;
+      for (const tx of periodTx) {
+        const day = Number(tx.txDate.slice(8, 10));
+        if (day >= w.start && day <= w.end) {
+          cnt += 1;
+          if (tx.type === 'income') inc += tx.amount;
+          else exp += tx.amount;
+        }
+      }
+      series.push({
+        key: `W${w.idx}`,
+        label: `Tuần ${w.idx}`,
+        fullLabel: `Tuần ${w.idx} (${pad2(w.start)}–${pad2(w.end)}/${pad2(safeMonth)})`,
+        income: inc,
+        expense: exp,
+        balance: inc - exp,
+        count: cnt,
+      });
+    }
+  }
+
+  const yearSet = new Set<number>([new Date().getFullYear(), safeYear]);
+  for (const tx of allTransactions) {
+    const yNum = Number(tx.txDate.slice(0, 4));
+    if (yNum >= 2000 && yNum <= 2100) yearSet.add(yNum);
+  }
+  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+
+  return {
+    period: normalizedQuery.period,
+    year: safeYear,
+    month: safeMonth,
+    quarter: safeQuarter,
+    label,
+    prevLabel,
+    dateFrom,
+    dateTo,
+    totalIncome: incomeData.total,
+    totalExpense: expenseData.total,
+    netBalance: incomeData.total - expenseData.total,
+    incomeCount: incomeData.count,
+    expenseCount: expenseData.count,
+    transactionCount: periodTx.length,
+    previous: {
+      totalIncome: prevIncome,
+      totalExpense: prevExpense,
+      netBalance: prevIncome - prevExpense,
+    },
+    series,
+    incomeBreakdown: incomeData.items,
+    expenseBreakdown: expenseData.items,
+    availableYears,
+  };
+}
+
 function makeId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 }
@@ -192,6 +455,8 @@ function filterTransactionsInMemory(items: Transaction[], filters: TransactionFi
       if (filters.type && tx.type !== filters.type) return false;
       if (filters.categoryId && tx.categoryId !== filters.categoryId) return false;
       if (filters.month && !tx.txDate.startsWith(filters.month)) return false;
+      if (filters.dateFrom && tx.txDate < filters.dateFrom) return false;
+      if (filters.dateTo && tx.txDate > filters.dateTo) return false;
       if (query) {
         const hay = `${tx.title} ${tx.categoryName} ${tx.note} ${tx.paymentMethod}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -530,6 +795,10 @@ class JsonStorageAdapter implements StorageAdapter {
     const unread = this.data.notificationLogs.filter((n) => !n.isRead).length;
     return buildDashboardSummary(month, this.data.transactions, this.data.categories, this.data.tasks, unread);
   }
+
+  async getFinancialReport(query: ReportQuery): Promise<FinancialReport> {
+    return buildFinancialReport(query, this.data.transactions, this.data.categories);
+  }
 }
 
 // ---------- CloudPanel MySQL / MariaDB Storage Adapter ----------
@@ -785,6 +1054,14 @@ class MysqlStorageAdapter implements StorageAdapter {
       clauses.push("DATE_FORMAT(tx_date, '%Y-%m') = ?");
       params.push(filters.month);
     }
+    if (filters.dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(filters.dateFrom)) {
+      clauses.push('tx_date >= ?');
+      params.push(filters.dateFrom);
+    }
+    if (filters.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(filters.dateTo)) {
+      clauses.push('tx_date <= ?');
+      params.push(filters.dateTo);
+    }
     if (filters.search?.trim()) {
       const like = `%${filters.search.trim()}%`;
       clauses.push('(title LIKE ? OR category_name LIKE ? OR note LIKE ? OR payment_method LIKE ?)');
@@ -1037,6 +1314,15 @@ class MysqlStorageAdapter implements StorageAdapter {
     ]);
     const unread = Number(unreadRows[0][0]?.cnt || 0);
     return buildDashboardSummary(month, transactions, categories, tasks, unread);
+  }
+
+  async getFinancialReport(query: ReportQuery): Promise<FinancialReport> {
+    await this.ensureSchema();
+    const [transactions, categories] = await Promise.all([
+      this.listTransactions({}),
+      this.listCategories(),
+    ]);
+    return buildFinancialReport(query, transactions, categories);
   }
 }
 

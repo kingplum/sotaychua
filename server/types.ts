@@ -87,7 +87,48 @@ export interface CategoryBreakdown {
   categoryName: string;
   color: string;
   amount: number;
+  count: number;
   percent: number;
+}
+
+export type ReportPeriod = 'month' | 'quarter' | 'year';
+
+export interface ReportSeriesPoint {
+  key: string;
+  label: string;
+  fullLabel: string;
+  income: number;
+  expense: number;
+  balance: number;
+  count: number;
+}
+
+export interface ReportPeriodTotals {
+  totalIncome: number;
+  totalExpense: number;
+  netBalance: number;
+}
+
+export interface FinancialReport {
+  period: ReportPeriod;
+  year: number;
+  month: number;
+  quarter: number;
+  label: string;
+  prevLabel: string;
+  dateFrom: string;
+  dateTo: string;
+  totalIncome: number;
+  totalExpense: number;
+  netBalance: number;
+  incomeCount: number;
+  expenseCount: number;
+  transactionCount: number;
+  previous: ReportPeriodTotals;
+  series: ReportSeriesPoint[];
+  incomeBreakdown: CategoryBreakdown[];
+  expenseBreakdown: CategoryBreakdown[];
+  availableYears: number[];
 }
 
 export interface DashboardSummary {

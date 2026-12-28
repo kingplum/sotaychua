@@ -8,35 +8,35 @@ import {
   Plus,
 } from 'lucide-react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   formatDisplayDate,
   formatMonthLabel,
-  formatShortVND,
   formatVND,
   getTodayStr,
   PRIORITY_LABELS,
   shiftMonth,
 } from '../lib/format.ts';
-import type { DashboardSummary, TaskItem, Transaction } from '../types.ts';
+import type { DashboardSummary, FinancialReport, ReportPeriod, TaskItem } from '../types.ts';
+import { ReportsSection } from './ReportsSection.tsx';
+
+interface ReportParams {
+  period: ReportPeriod;
+  year: number;
+  month: number;
+  quarter: number;
+}
 
 interface OverviewViewProps {
   month: string;
   onChangeMonth: (next: string) => void;
   summary: DashboardSummary | null;
   loading: boolean;
+  reportRefreshKey: number;
+  onFetchReport: (params: ReportParams) => Promise<FinancialReport>;
+  onExportReport: (params: ReportParams) => void;
   onQuickAddTransaction: (type: 'income' | 'expense') => void;
   onQuickAddTask: () => void;
   onToggleTaskDone: (task: TaskItem) => void;
   onNavigate: (route: '/thu-chi' | '/cong-viec' | '/thong-bao') => void;
-  onEditTransaction: (tx: Transaction) => void;
 }
 
 export function OverviewView({
@@ -44,11 +44,13 @@ export function OverviewView({
   onChangeMonth,
   summary,
   loading,
+  reportRefreshKey,
+  onFetchReport,
+  onExportReport,
   onQuickAddTransaction,
   onQuickAddTask,
   onToggleTaskDone,
   onNavigate,
-  onEditTransaction,
 }: OverviewViewProps) {
   const today = getTodayStr();
 
@@ -60,10 +62,7 @@ export function OverviewView({
             <div key={i} className="h-24 rounded-xl bg-slate-200/70" />
           ))}
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 h-72 rounded-xl bg-slate-200/70" />
-          <div className="lg:col-span-4 h-72 rounded-xl bg-slate-200/70" />
-        </div>
+        <div className="h-96 rounded-xl bg-slate-200/70" />
       </div>
     );
   }
@@ -73,8 +72,8 @@ export function OverviewView({
 
   return (
     <div className="space-y-6">
-      {/* Month selector & Quick actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Month selector & Quick actions (hidden on mobile as requested) */}
+      <div className="hidden sm:flex sm:items-center sm:justify-between gap-4">
         <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start">
           <button
             type="button"
@@ -176,212 +175,69 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Charts row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900">
-                Xu hướng thu chi 6 tháng
-              </h2>
-              <p className="text-xs text-slate-500">So sánh tổng thu và tổng chi theo từng tháng</p>
-            </div>
-            <div className="flex items-center gap-4 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
-                Thu
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
-                Chi
-              </span>
-            </div>
-          </div>
+      {/* Interactive Report / Summary section (Month / Quarter / Year) */}
+      <ReportsSection
+        activeMonth={month}
+        refreshKey={reportRefreshKey}
+        onFetchReport={onFetchReport}
+        onExportReport={onExportReport}
+        onQuickAddTransaction={onQuickAddTransaction}
+      />
 
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={data?.monthlyTrend || []}
-                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                barGap={4}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="label"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#64748B', fontSize: 12 }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#64748B', fontSize: 11 }}
-                  tickFormatter={(v: number) => formatShortVND(v)}
-                />
-                <Tooltip
-                  cursor={{ fill: '#F1F5F9' }}
-                  contentStyle={{
-                    borderRadius: '10px',
-                    border: '1px solid #E2E8F0',
-                    boxShadow: '0 4px 12px rgba(15,23,42,0.06)',
-                    fontSize: '12px',
-                  }}
-                  formatter={(value: unknown, name: unknown) => [
-                    formatVND(Number(value) || 0),
-                    name === 'income' ? 'Thu' : 'Chi',
-                  ]}
-                />
-                <Bar dataKey="income" name="income" fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="expense" name="expense" fill="#BE123C" radius={[4, 4, 0, 0]} maxBarSize={28} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 flex flex-col">
+      {/* Upcoming Tasks */}
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
           <h2 className="font-display text-base font-semibold text-slate-900">
-            Cơ cấu chi tiêu
+            Công việc sắp đến hạn
           </h2>
-          <p className="text-xs text-slate-500">Tỷ trọng theo danh mục trong {formatMonthLabel(month).toLowerCase()}</p>
-
-          {data && data.expenseBreakdown.length > 0 ? (
-            <div className="mt-5 space-y-4 flex-1">
-              {data.expenseBreakdown.slice(0, 6).map((item) => (
-                <div key={item.categoryId}>
-                  <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="text-slate-700 truncate">{item.categoryName}</span>
-                    <span className="font-mono text-xs font-medium text-slate-900 tabular-nums shrink-0">
-                      {formatShortVND(item.amount)} · {item.percent}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${Math.max(4, item.percent)}%`, backgroundColor: item.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-              <p className="text-sm text-slate-500">Chưa có khoản chi nào trong tháng này.</p>
-              <button
-                type="button"
-                onClick={() => onQuickAddTransaction('expense')}
-                className="mt-3 text-sm font-medium text-slate-900 underline underline-offset-4 cursor-pointer"
-              >
-                Ghi khoản chi đầu tiên
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('/cong-viec')}
+            className="text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+          >
+            Mở danh sách
+          </button>
         </div>
-      </div>
 
-      {/* Bottom split: Recent Transactions & Upcoming Tasks */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Khoản thu chi gần đây
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('/thu-chi')}
-              className="text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer"
-            >
-              Xem hết
-            </button>
-          </div>
-
-          {data && data.recentTransactions.length > 0 ? (
-            <ul className="divide-y divide-slate-100">
-              {data.recentTransactions.map((tx) => (
-                <li key={tx.id}>
+        {data && data.upcomingTasks.length > 0 ? (
+          <ul className="divide-y divide-slate-100">
+            {data.upcomingTasks.map((task) => {
+              const isOverdue = Boolean(task.dueDate && task.dueDate < today);
+              return (
+                <li key={task.id} className="flex items-start gap-2 px-3 py-2.5 hover:bg-slate-50 transition-colors">
                   <button
                     type="button"
-                    onClick={() => onEditTransaction(tx)}
-                    className="w-full min-h-[60px] flex items-center justify-between gap-4 px-5 py-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    onClick={() => onToggleTaskDone(task)}
+                    aria-label={`Đánh dấu hoàn thành ${task.title}`}
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-emerald-700 shrink-0 cursor-pointer"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-900 truncate">{tx.title}</p>
-                      <p className="mt-0.5 text-xs text-slate-500 truncate">
-                        {tx.type === 'income' ? 'Thu' : 'Chi'} · {tx.categoryName} · {formatDisplayDate(tx.txDate)}
-                      </p>
-                    </div>
-                    <span
-                      className={`font-mono text-sm font-semibold tabular-nums shrink-0 ${
-                        tx.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
-                      }`}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      {formatVND(tx.amount)}
-                    </span>
+                    {task.status === 'done' ? (
+                      <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    ) : (
+                      <Circle className="h-5 w-5" />
+                    )}
                   </button>
+                  <div className="min-w-0 flex-1 py-1.5 pr-2">
+                    <p className="text-sm font-medium text-slate-900 truncate">{task.title}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      <span className={isOverdue ? 'text-rose-700 font-medium' : ''}>
+                        {isOverdue ? 'Quá hạn · ' : ''}
+                        {formatDisplayDate(task.dueDate)}
+                        {task.dueTime ? ` lúc ${task.dueTime}` : ''}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      <span>Ưu tiên {PRIORITY_LABELS[task.priority].toLowerCase()}</span>
+                    </p>
+                  </div>
                 </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="px-5 py-10 text-center">
-              <p className="text-sm text-slate-500">Chưa có giao dịch nào trong {formatMonthLabel(month).toLowerCase()}.</p>
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Công việc sắp đến hạn
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('/cong-viec')}
-              className="text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer"
-            >
-              Mở danh sách
-            </button>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="px-5 py-10 text-center">
+            <p className="text-sm text-slate-500">Không còn công việc nào đang chờ xử lý.</p>
           </div>
-
-          {data && data.upcomingTasks.length > 0 ? (
-            <ul className="divide-y divide-slate-100">
-              {data.upcomingTasks.map((task) => {
-                const isOverdue = Boolean(task.dueDate && task.dueDate < today);
-                return (
-                  <li key={task.id} className="flex items-start gap-2 px-3 py-2.5 hover:bg-slate-50 transition-colors">
-                    <button
-                      type="button"
-                      onClick={() => onToggleTaskDone(task)}
-                      aria-label={`Đánh dấu hoàn thành ${task.title}`}
-                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-emerald-700 shrink-0 cursor-pointer"
-                    >
-                      {task.status === 'done' ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      ) : (
-                        <Circle className="h-5 w-5" />
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1 py-1.5 pr-2">
-                      <p className="text-sm font-medium text-slate-900 truncate">{task.title}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        <span className={isOverdue ? 'text-rose-700 font-medium' : ''}>
-                          {isOverdue ? 'Quá hạn · ' : ''}
-                          {formatDisplayDate(task.dueDate)}
-                          {task.dueTime ? ` lúc ${task.dueTime}` : ''}
-                        </span>
-                        <span aria-hidden="true"> · </span>
-                        <span>Ưu tiên {PRIORITY_LABELS[task.priority].toLowerCase()}</span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="px-5 py-10 text-center">
-              <p className="text-sm text-slate-500">Không còn công việc nào đang chờ xử lý.</p>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { Bell, CheckCheck, Send, Smartphone } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { showDeviceNotification } from '../hooks/usePWAInstall.ts';
-import { formatRelativeTime } from '../lib/format.ts';
+import { formatRelativeTime, REMIND_OPTIONS } from '../lib/format.ts';
 import type { NotificationLog, NotificationSettings } from '../types.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
@@ -234,11 +234,11 @@ export function NotificationsView({
               onChange={(e) => setTaskReminderMinutes(Number(e.target.value))}
               className="mt-1.5 w-full min-h-[46px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900"
             >
-              <option value={0}>Đúng giờ</option>
-              <option value={15}>Trước 15 phút</option>
-              <option value={30}>Trước 30 phút</option>
-              <option value={60}>Trước 1 tiếng</option>
-              <option value={120}>Trước 2 tiếng</option>
+              {REMIND_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 

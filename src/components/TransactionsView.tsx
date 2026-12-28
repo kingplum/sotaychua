@@ -171,44 +171,45 @@ export function TransactionsView({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-3">
+        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 sm:p-1 min-w-0">
           <button
             type="button"
             onClick={() => onChangeMonth(shiftMonth(month, -1))}
             aria-label="Tháng trước"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="min-h-[40px] min-w-[30px] sm:min-w-[40px] inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="px-3 text-sm font-semibold text-slate-900 min-w-[132px] text-center whitespace-nowrap">
+          <span className="px-1 sm:px-3 text-xs sm:text-sm font-semibold text-slate-900 sm:min-w-[132px] text-center whitespace-nowrap truncate">
             {formatMonthLabel(month)}
           </span>
           <button
             type="button"
             onClick={() => onChangeMonth(shiftMonth(month, 1))}
             aria-label="Tháng sau"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="min-h-[40px] min-w-[30px] sm:min-w-[40px] inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onExportCsv}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label="Tải file Excel"
+            title="Tải file Excel"
+            className="inline-flex min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            <span>Tải file Excel</span>
           </button>
           <button
             type="button"
             onClick={() => openCreate('income')}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1 sm:gap-2 rounded-lg bg-slate-900 px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 shrink-0" />
             <span>Ghi thu / chi</span>
           </button>
         </div>
