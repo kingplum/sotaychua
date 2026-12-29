@@ -51,24 +51,42 @@ export function NotificationsView({
     setTaskReminderMinutes(settings.taskReminderMinutes ?? 30);
   }, [settings]);
 
+  useEffect(() => {
+    const syncPermission = () => setPermission(getNotificationPermission());
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => {
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', syncPermission);
+    };
+  }, []);
+
   const handleRequestPermission = async () => {
     setFeedback('');
-    if (!('Notification' in window)) {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
       setPermission('unsupported');
-      setFeedback('Trên iPhone, hãy bấm nút Chia sẻ rồi chọn Thêm vào Màn hình chính trước khi bật nhắc.');
+      setFeedback('Trên iPhone, hãy bấm nút Chia sẻ → Thêm vào Màn hình chính → mở app từ màn hình chính rồi mới bật nhắc được.');
       return;
     }
-    const result = await Notification.requestPermission();
-    setPermission(result);
-    if (result === 'granted') {
-      await showDeviceNotification(
-        'Sổ Tay Số đã bật nhắc hẹn',
-        'Từ giờ máy sẽ báo nhắc việc lễ và ghi sổ thu chi đúng giờ.',
-        'sotayso-enabled'
-      );
-      setFeedback('Đã bật nhắc hẹn trên máy này.');
-    } else if (result === 'denied') {
-      setFeedback('Máy đang tắt quyền thông báo. Vui lòng bật lại trong mục Cài đặt của điện thoại.');
+    try {
+      const result = await Notification.requestPermission();
+      setPermission(result);
+      if (result === 'granted') {
+        const shown = await showDeviceNotification(
+          'Sổ Tay Số đã bật nhắc hẹn',
+          'Từ giờ máy sẽ báo nhắc việc lễ và ghi sổ thu chi đúng giờ.',
+          'sotayso-enabled'
+        );
+        setFeedback(
+          shown
+            ? 'Đã bật nhắc hẹn trên máy này. Hãy kiểm tra Trung tâm thông báo nếu không thấy biểu ngữ.'
+            : 'Đã cấp quyền, nhưng máy chưa hiện biểu ngữ. Hãy kiểm tra mục Cài đặt → Thông báo → Sổ Tay Số và tắt chế độ Tập trung.'
+        );
+      } else if (result === 'denied') {
+        setFeedback('Máy đang tắt quyền thông báo. Vui lòng mở Cài đặt điện thoại → Thông báo → Sổ Tay Số để bật lại.');
+      }
+    } catch {
+      setFeedback('Trình duyệt này chưa cho phép bật thông báo. Hãy mở từ icon trên màn hình chính.');
     }
   };
 
@@ -77,9 +95,19 @@ export function NotificationsView({
     setTesting(true);
     try {
       const log = await onSendTest();
-      if (permission === 'granted') {
-        await showDeviceNotification(log.title, log.body, `sotayso-test-${Date.now()}`);
-        setFeedback('Đã gửi thông báo thử lên màn hình.');
+      const currentPerm = getNotificationPermission();
+      setPermission(currentPerm);
+      if (currentPerm === 'granted') {
+        const shown = await showDeviceNotification(log.title, log.body, `sotayso-test-${Date.now()}`);
+        setFeedback(
+          shown
+            ? 'Đã gửi thông báo thử. Nếu đang mở app mà không thấy banner nổi, hãy vuốt từ đỉnh màn hình xuống để xem trong Trung tâm thông báo.'
+            : 'Không thể hiển thị thông báo trên thiết bị này. Hãy kiểm tra quyền Thông báo trong Cài đặt máy (hoặc mở app từ màn hình chính).'
+        );
+      } else if (currentPerm === 'denied') {
+        setFeedback('Quyền thông báo đang bị tắt trên máy. Vui lòng bật lại trong Cài đặt → Thông báo.');
+      } else if (currentPerm === 'unsupported') {
+        setFeedback('Đã lưu tin nhắc ở danh sách bên dưới. Trên iPhone, cần thêm web ra Màn hình chính trước khi nhận thông báo.');
       } else {
         setFeedback('Đã lưu tin nhắc thử ở danh sách bên dưới. Hãy bấm "Bật nhắc trên máy" để hiện thông báo.');
       }
@@ -166,9 +194,14 @@ export function NotificationsView({
 
         <div className="mt-5 pt-4 border-t border-slate-100 flex items-start gap-2.5 text-xs sm:text-sm text-slate-600">
           <Smartphone className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong>Cách nhận nhắc trên iPhone:</strong> Bấm nút <strong>Chia sẻ</strong> ở dưới màn hình Safari → chọn <strong>Thêm vào Màn hình chính</strong> → mở lại từ màn hình chính rồi bấm <strong>Bật nhắc trên máy</strong>.
-          </p>
+          <div className="space-y-1.5 leading-relaxed">
+            <p>
+              <strong>Trên iPhone:</strong> Bấm nút <strong>Chia sẻ</strong> ở dưới Safari → <strong>Thêm vào Màn hình chính</strong> → mở lại từ màn hình chính → bấm <strong>Bật nhắc trên máy</strong>.
+            </p>
+            <p className="text-xs text-slate-500">
+              Lưu ý: hiện tại lịch nhắc chạy khi ứng dụng đang mở (chưa gửi đẩy ngầm khi đóng hẳn app hoặc khóa màn hình). Nếu đã bật mà không thấy banner nổi, kiểm tra <strong>Cài đặt iPhone → Thông báo → Sổ Tay Số</strong> và tắt chế độ Tập trung.
+            </p>
+          </div>
         </div>
       </div>
 

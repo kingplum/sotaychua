@@ -76,29 +76,42 @@ export function useOnlineStatus() {
   return isOnline;
 }
 
+async function getServiceWorkerRegistrationWithTimeout(timeoutMs = 1500): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing && existing.active) return existing;
+    const readyPromise = navigator.serviceWorker.ready;
+    const timeoutPromise = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs));
+    return await Promise.race([readyPromise, timeoutPromise]);
+  } catch {
+    return null;
+  }
+}
+
 export async function showDeviceNotification(title: string, body: string, tag?: string): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, {
-          body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
-          tag: tag || `sotayso-${Date.now()}`,
-        });
-        return true;
-      }
+  const finalTag = tag || `sotayso-${Date.now()}`;
+
+  const reg = await getServiceWorkerRegistrationWithTimeout(1500);
+  if (reg && typeof reg.showNotification === 'function') {
+    try {
+      await reg.showNotification(title, {
+        body,
+        icon: '/pwa-192x192.png',
+        badge: '/pwa-192x192.png',
+        tag: finalTag,
+      });
+      return true;
+    } catch {
+      // Fallback to Notification constructor below
     }
-  } catch {
-    // Fallback to Notification constructor below
   }
 
   try {
-    new Notification(title, { body, icon: '/pwa-192x192.png', tag });
+    new Notification(title, { body, icon: '/pwa-192x192.png', tag: finalTag });
     return true;
   } catch {
     return false;
