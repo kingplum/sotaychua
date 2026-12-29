@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import type { Category, SafeAdminUser, TransactionType } from '../types.ts';
 
@@ -31,6 +31,35 @@ export function SettingsView({
   const [pwMsg, setPwMsg] = useState('');
   const [pwError, setPwError] = useState('');
   const [savingPw, setSavingPw] = useState(false);
+
+  const [clearingCache, setClearingCache] = useState(false);
+  const [cacheMsg, setCacheMsg] = useState('');
+  const [cacheError, setCacheError] = useState('');
+
+  const handleClearCache = async () => {
+    setCacheMsg('');
+    setCacheError('');
+    setClearingCache(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((reg) => reg.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+      // Force WebKit / iOS Safari to refresh cached HTML shell
+      await fetch('/', { cache: 'reload' }).catch(() => undefined);
+      setCacheMsg('Đã xóa bộ nhớ đệm. Đang tải lại phiên bản mới nhất...');
+      window.setTimeout(() => {
+        window.location.replace(`/?_v=${Date.now()}`);
+      }, 400);
+    } catch (err) {
+      setCacheError(err instanceof Error ? err.message : 'Chưa xóa được bộ nhớ đệm. Vui lòng thử lại.');
+      setClearingCache(false);
+    }
+  };
 
   const handleAddCategory = async (e: FormEvent) => {
     e.preventDefault();
@@ -190,78 +219,113 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Password change */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 max-w-lg">
-        <h2 className="font-display text-base font-semibold text-slate-900">
-          Đổi mật khẩu đăng nhập
-        </h2>
+      {/* Password change & Cache reset */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            Đổi mật khẩu đăng nhập
+          </h2>
 
-        {user.authSource === 'env' ? (
-          <p className="mt-4 text-sm text-slate-600 leading-relaxed">
-            Mật khẩu đang được khóa cố định bởi người cài đặt hệ thống. Khi cần đổi, vui lòng liên hệ người phụ trách.
+          {user.authSource === 'env' ? (
+            <p className="mt-4 text-sm text-slate-600 leading-relaxed">
+              Mật khẩu đang được khóa cố định bởi người cài đặt hệ thống. Khi cần đổi, vui lòng liên hệ người phụ trách.
+            </p>
+          ) : (
+            <form onSubmit={(e) => void handlePasswordSubmit(e)} className="mt-5 space-y-3.5">
+              {pwError && (
+                <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {pwError}
+                </div>
+              )}
+              {pwMsg && (
+                <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  {pwMsg}
+                </div>
+              )}
+              <div>
+                <label htmlFor="pw-current" className="block text-sm font-medium text-slate-700">
+                  Mật khẩu hiện tại
+                </label>
+                <input
+                  id="pw-current"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="pw-new" className="block text-sm font-medium text-slate-700">
+                  Mật khẩu mới (ít nhất 6 ký tự)
+                </label>
+                <input
+                  id="pw-new"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="pw-confirm" className="block text-sm font-medium text-slate-700">
+                  Nhập lại mật khẩu mới
+                </label>
+                <input
+                  id="pw-confirm"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingPw}
+                className="w-full min-h-[48px] rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+              >
+                {savingPw ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            Cập nhật &amp; xóa bộ nhớ đệm
+          </h2>
+          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            Dùng khi ứng dụng mở từ màn hình chính iPhone / điện thoại chưa hiện giao diện mới sau khi cập nhật.
           </p>
-        ) : (
-          <form onSubmit={(e) => void handlePasswordSubmit(e)} className="mt-5 space-y-3.5">
-            {pwError && (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                {pwError}
-              </div>
-            )}
-            {pwMsg && (
-              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                {pwMsg}
-              </div>
-            )}
-            <div>
-              <label htmlFor="pw-current" className="block text-sm font-medium text-slate-700">
-                Mật khẩu hiện tại
-              </label>
-              <input
-                id="pw-current"
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
-              />
+          <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+            Chỉ xóa bộ nhớ tạm của giao diện, dữ liệu thu chi và công việc không bị mất. Sau khi tải lại, bạn chỉ cần nhập mật khẩu đăng nhập lại.
+          </p>
+
+          {cacheError && (
+            <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {cacheError}
             </div>
-            <div>
-              <label htmlFor="pw-new" className="block text-sm font-medium text-slate-700">
-                Mật khẩu mới (ít nhất 6 ký tự)
-              </label>
-              <input
-                id="pw-new"
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
-              />
+          )}
+          {cacheMsg && (
+            <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              {cacheMsg}
             </div>
-            <div>
-              <label htmlFor="pw-confirm" className="block text-sm font-medium text-slate-700">
-                Nhập lại mật khẩu mới
-              </label>
-              <input
-                id="pw-confirm"
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 w-full min-h-[46px] rounded-lg border border-slate-300 px-3.5 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={savingPw}
-              className="w-full min-h-[48px] rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
-            >
-              {savingPw ? 'Đang lưu...' : 'Lưu mật khẩu mới'}
-            </button>
-          </form>
-        )}
+          )}
+
+          <button
+            type="button"
+            disabled={clearingCache}
+            onClick={() => void handleClearCache()}
+            className="mt-5 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`h-4 w-4 ${clearingCache ? 'animate-spin' : ''}`} />
+            <span>{clearingCache ? 'Đang xóa cache...' : 'Xóa cache & tải bản mới'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

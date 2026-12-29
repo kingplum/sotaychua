@@ -102,6 +102,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('_v')) {
+      url.searchParams.delete('_v');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
     const onPopState = () => {
       const r = normalizeRoute(window.location.pathname);
       setRoute(r);
