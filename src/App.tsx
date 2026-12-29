@@ -57,10 +57,14 @@ const NAV_ITEMS: Array<{
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => normalizeRoute(window.location.pathname));
-  // Auth token kept strictly in JS memory (never written to localStorage/sessionStorage)
+  // Bearer token kept in JS memory when freshly logged in; HttpOnly cookie restores session across F5 reloads
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<SafeAdminUser | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | '/thu-chi' | '/cong-viec' | '/thong-bao' | '/cai-dat'>('overview');
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [activeTab, setActiveTab] = useState<'overview' | '/thu-chi' | '/cong-viec' | '/thong-bao' | '/cai-dat'>(() => {
+    const initial = normalizeRoute(window.location.pathname);
+    return initial === '/' || initial === '/admin' ? 'overview' : initial;
+  });
 
   const [month, setMonth] = useState<string>(getCurrentMonthStr());
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -131,8 +135,28 @@ export default function App() {
     [navigate, showToast]
   );
 
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ user: SafeAdminUser }>('/api/auth/me')
+      .then((res) => {
+        if (!active) return;
+        setUser(res.user);
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+      })
+      .finally(() => {
+        if (!active) return;
+        setCheckingAuth(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadAll = useCallback(
-    async (authToken: string, targetMonth: string) => {
+    async (authToken: string | null, targetMonth: string) => {
       setLoading(true);
       try {
         const [dashRes, catRes, txRes, taskRes, notifRes] = await Promise.all([
@@ -160,7 +184,7 @@ export default function App() {
   );
 
   const refreshSummary = useCallback(
-    async (authToken: string, targetMonth: string) => {
+    async (authToken: string | null, targetMonth: string) => {
       try {
         const dashRes = await apiRequest<DashboardSummary>(`/api/dashboard?month=${encodeURIComponent(targetMonth)}`, {
           token: authToken,
@@ -174,13 +198,13 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!token) return;
+    if (!user) return;
     void loadAll(token, month);
-  }, [token, month, loadAll]);
+  }, [user, token, month, loadAll]);
 
   // Active foreground reminder scheduler (checks tasks & daily expense reminder every 30s)
   useEffect(() => {
-    if (!token) return;
+    if (!user) return;
     const checkReminders = () => {
       const now = new Date();
       const today = getTodayStr();
@@ -235,7 +259,7 @@ export default function App() {
     checkReminders();
     const id = window.setInterval(checkReminders, 30_000);
     return () => window.clearInterval(id);
-  }, [token, tasks, notifSettings, showToast]);
+  }, [user, token, tasks, notifSettings, showToast]);
 
   const handleLoginSuccess = (newToken: string, newUser: SafeAdminUser) => {
     setToken(newToken);
@@ -245,9 +269,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    if (token) {
-      await apiRequest('/api/auth/logout', { method: 'POST', token }).catch(() => undefined);
-    }
+    await apiRequest('/api/auth/logout', { method: 'POST', token }).catch(() => undefined);
     setToken(null);
     setUser(null);
     setSummary(null);
@@ -263,7 +285,7 @@ export default function App() {
     note: string;
     txDate: string;
   }) => {
-    if (!token) return;
+    if (!user) return;
     if (payload.id) {
       await apiRequest(`/api/transactions/${payload.id}`, { method: 'PUT', token, body: payload });
       showToast('Đã cập nhật khoản thu chi.');
@@ -278,7 +300,7 @@ export default function App() {
   };
 
   const handleDeleteTransaction = async (id: string) => {
-    if (!token) return;
+    if (!user) return;
     await apiRequest(`/api/transactions/${id}`, { method: 'DELETE', token });
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     setReportRefreshKey((k) => k + 1);
@@ -288,7 +310,7 @@ export default function App() {
 
   const handleFetchReport = useCallback(
     async (params: { period: ReportPeriod; year: number; month: number; quarter: number }) => {
-      if (!token) throw new Error('Vui lòng đăng nhập lại.');
+      if (!user) throw new Error('Vui lòng đăng nhập lại.');
       const qs = new URLSearchParams({
         period: params.period,
         year: String(params.year),
@@ -302,12 +324,12 @@ export default function App() {
         throw err;
       }
     },
-    [token, handleAuthError]
+    [user, token, handleAuthError]
   );
 
   const handleExportReport = useCallback(
     (params: { period: ReportPeriod; year: number; month: number; quarter: number }) => {
-      if (!token) return;
+      if (!user) return;
       const qs = new URLSearchParams({
         period: params.period,
         year: String(params.year),
@@ -326,7 +348,7 @@ export default function App() {
         `tong-ket-thu-chi-${slug}.csv`
       ).catch(() => showToast('Không thể xuất báo cáo CSV.'));
     },
-    [token, showToast]
+    [user, token, showToast]
   );
 
   const handleSaveTask = async (payload: {
@@ -340,7 +362,7 @@ export default function App() {
     remindMinutes: number;
     categoryLabel: string;
   }) => {
-    if (!token) return;
+    if (!user) return;
     if (payload.id) {
       await apiRequest(`/api/tasks/${payload.id}`, { method: 'PUT', token, body: payload });
       showToast('Đã lưu công việc.');
@@ -354,7 +376,7 @@ export default function App() {
   };
 
   const handleToggleTaskDone = async (task: TaskItem) => {
-    if (!token) return;
+    if (!user) return;
     const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
     await apiRequest(`/api/tasks/${task.id}/status`, { method: 'PATCH', token, body: { status: nextStatus } });
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
@@ -363,7 +385,7 @@ export default function App() {
   };
 
   const handleDeleteTask = async (id: string) => {
-    if (!token) return;
+    if (!user) return;
     await apiRequest(`/api/tasks/${id}`, { method: 'DELETE', token });
     setTasks((prev) => prev.filter((t) => t.id !== id));
     await refreshSummary(token, month);
@@ -376,7 +398,7 @@ export default function App() {
     expenseReminderEnabled: boolean;
     taskReminderMinutes: number;
   }) => {
-    if (!token) return;
+    if (!user) return;
     const res = await apiRequest<{ settings: NotificationSettings }>('/api/notifications/settings', {
       method: 'POST',
       token,
@@ -386,7 +408,7 @@ export default function App() {
   };
 
   const handleSendTestNotification = async () => {
-    if (!token) throw new Error('Vui lòng đăng nhập lại.');
+    if (!user) throw new Error('Vui lòng đăng nhập lại.');
     const res = await apiRequest<{ item: NotificationLog }>('/api/notifications/test', { method: 'POST', token });
     setNotifLogs((prev) => [res.item, ...prev]);
     await refreshSummary(token, month);
@@ -394,14 +416,14 @@ export default function App() {
   };
 
   const handleMarkNotifRead = async (id: string) => {
-    if (!token) return;
+    if (!user) return;
     await apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH', token });
     setNotifLogs((prev) => prev.map((l) => (l.id === id ? { ...l, isRead: true } : l)));
     await refreshSummary(token, month);
   };
 
   const handleMarkAllNotifRead = async () => {
-    if (!token) return;
+    if (!user) return;
     await apiRequest('/api/notifications/read-all', { method: 'POST', token });
     setNotifLogs((prev) => prev.map((l) => ({ ...l, isRead: true })));
     await refreshSummary(token, month);
@@ -409,20 +431,20 @@ export default function App() {
   };
 
   const handleCreateCategory = async (input: { name: string; type: TransactionType; color: string }) => {
-    if (!token) return;
+    if (!user) return;
     const res = await apiRequest<{ item: Category }>('/api/categories', { method: 'POST', token, body: input });
     setCategories((prev) => [...prev, res.item]);
   };
 
   const handleDeleteCategory = async (id: string) => {
-    if (!token) return;
+    if (!user) return;
     await apiRequest(`/api/categories/${id}`, { method: 'DELETE', token });
     setCategories((prev) => prev.filter((c) => c.id !== id));
     showToast('Đã xóa mục.');
   };
 
   const handleChangePassword = async (currentPassword: string, newPassword: string) => {
-    if (!token) throw new Error('Vui lòng đăng nhập lại.');
+    if (!user) throw new Error('Vui lòng đăng nhập lại.');
     const res = await apiRequest<{ ok: boolean; message: string }>('/api/auth/change-password', {
       method: 'POST',
       token,
@@ -456,7 +478,15 @@ export default function App() {
 
   const unreadNotifs = notifLogs.filter((l) => !l.isRead).length;
 
-  if (!token || !user) {
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <p className="text-sm text-slate-500">Đang mở sổ...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <>
         <AdminAuthView onSuccess={handleLoginSuccess} />

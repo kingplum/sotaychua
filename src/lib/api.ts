@@ -15,7 +15,9 @@ export async function apiRequest<T>(
     token?: string | null;
   } = {}
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'fetch',
+  };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -26,6 +28,7 @@ export async function apiRequest<T>(
   const res = await fetch(path, {
     method: options.method || 'GET',
     headers,
+    credentials: 'same-origin',
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
@@ -45,11 +48,18 @@ export async function apiRequest<T>(
 
 export async function downloadAuthenticatedFile(
   path: string,
-  token: string,
+  token: string | null | undefined,
   fallbackFilename: string
 ): Promise<void> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'fetch',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
   const res = await fetch(path, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
+    credentials: 'same-origin',
   });
   if (!res.ok) {
     throw new ApiError('Không thể tải xuống tệp.', res.status);

@@ -175,7 +175,7 @@ export function AdminAuthView({ onSuccess }: AdminAuthViewProps) {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
-                  <span>Ghi nhớ trong phiên này</span>
+                  <span>Ghi nhớ đăng nhập (30 ngày)</span>
                 </label>
               )}
 

@@ -5,9 +5,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { z } from 'zod';
 import {
+  clearSessionCookie,
   createSessionToken,
   hashPassword,
   requireAuth,
+  setSessionCookie,
   verifyPassword,
   verifyPlaintextConstantTime,
   type AuthenticatedRequest,
@@ -187,6 +189,7 @@ app.post(
       authSource: 'store',
     };
     const token = createSessionToken(safeUser, true);
+    setSessionCookie(req, res, token, true);
     res.status(201).json({ token, user: safeUser });
   })
 );
@@ -220,7 +223,9 @@ app.post(
         displayName: 'Quản lý',
         authSource: 'env',
       };
-      const token = createSessionToken(safeUser, Boolean(parsed.data.rememberMe));
+      const remember = Boolean(parsed.data.rememberMe);
+      const token = createSessionToken(safeUser, remember);
+      setSessionCookie(req, res, token, remember);
       res.json({ token, user: safeUser });
       return;
     }
@@ -243,12 +248,15 @@ app.post(
       displayName: 'Quản lý',
       authSource: 'store',
     };
-    const token = createSessionToken(safeUser, Boolean(parsed.data.rememberMe));
+    const remember = Boolean(parsed.data.rememberMe);
+    const token = createSessionToken(safeUser, remember);
+    setSessionCookie(req, res, token, remember);
     res.json({ token, user: safeUser });
   })
 );
 
-app.post('/api/auth/logout', (_req, res) => {
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 

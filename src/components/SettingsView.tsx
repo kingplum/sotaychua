@@ -302,7 +302,7 @@ export function SettingsView({
             Dùng khi ứng dụng mở từ màn hình chính iPhone / điện thoại chưa hiện giao diện mới sau khi cập nhật.
           </p>
           <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-            Chỉ xóa bộ nhớ tạm của giao diện, dữ liệu thu chi và công việc không bị mất. Sau khi tải lại, bạn chỉ cần nhập mật khẩu đăng nhập lại.
+            Chỉ xóa bộ nhớ tạm của giao diện để tải bản mới nhất, dữ liệu thu chi và công việc không bị mất.
           </p>
 
           {cacheError && (
